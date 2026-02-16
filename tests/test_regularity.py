@@ -10,13 +10,16 @@ import numpy as np
 
 from white_noise_atlas.regularity import (
     analytic_structure_function_space,
+    analytic_structure_function_space_2d,
     analytic_structure_function_time,
     structure_function_space,
     structure_function_time,
 )
 from white_noise_atlas.she import (
     SHE1D,
+    _hat_to_real_2d,
     sample_stationary_1d,
+    sample_stationary_2d,
 )
 
 __all__ = ["SHE1D"]
@@ -89,6 +92,36 @@ def test_structure_function_temporal_closed_form():
     err = np.abs(emp - target)
     assert np.max(err / sigma_band) < 5.5, f"emp={emp}, target={target}, band={sigma_band}"
     _ = structure_function_time  # keep the helper exercised elsewhere
+
+
+def test_structure_function_spatial_2d_closed_form():
+    """R6 in 2D: empirical S_2(h) along the x-axis matches the double-sum closed form.
+
+    The mollified stationary field has covariance
+    ``C(r) = (sigma^2 / (2 pi)^2) sum_{k != 0, |k|_inf <= K} cos(k . r) / (2 |k|^2)``
+    so ``S_2((h, 0)) = (sigma^2 / (2 pi)^2) sum (1 - cos(p h)) / (p^2 + q^2)``.
+    """
+    rng = np.random.default_rng(24)
+    N, M = 32, 3_000
+    K = 8
+    sigma = 1.0
+
+    fields = np.empty((M, N, N), dtype=np.float64)
+    for i in range(M):
+        u0_hat = sample_stationary_2d(N, K, rng, sigma=sigma)
+        fields[i] = _hat_to_real_2d(u0_hat).real
+
+    h_indices = np.array([1, 2, 4, 8], dtype=np.int64)
+    emp = np.empty(h_indices.shape[0])
+    for i, h in enumerate(h_indices):
+        diff = np.roll(fields, -int(h), axis=1) - fields
+        emp[i] = float(np.mean(diff * diff))
+
+    xs = 2.0 * np.pi * h_indices / N
+    target = analytic_structure_function_space_2d(xs, K, sigma=sigma)
+    sigma_band = np.sqrt(2.0 * target ** 2 / M)
+    err = np.abs(emp - target)
+    assert np.max(err / sigma_band) < 5.5, f"emp={emp}, target={target}, band={sigma_band}"
 
 
 def test_round_trip_to_bm():

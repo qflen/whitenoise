@@ -1,6 +1,7 @@
+import sys
+
 from pybind11.setup_helpers import Pybind11Extension, build_ext
 from setuptools import setup
-import sys
 
 extra_compile_args = ["-O3", "-fno-fast-math", "-std=c++17"]
 extra_link_args = []
@@ -9,9 +10,9 @@ if sys.platform == "linux":
     extra_link_args += ["-fopenmp"]
 elif sys.platform == "darwin":
     # macOS clang: OpenMP via libomp (brew). Detect at build time; if missing, build without OpenMP.
+    import os
     import shutil
     import subprocess
-    import os
     brew = shutil.which("brew")
     libomp_ok = False
     if brew:
