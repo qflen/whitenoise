@@ -46,17 +46,15 @@ test asserts BM-slope on `u`, not `v`. The test's 5-sigma Monte Carlo band
 compares `S_2(x)/x` at each lag to its own truncated closed-form value,
 confirming approximate constancy across a panel of `x`.
 
-## 1D SHE dispatch: NumPy below N=2048, native above
+## 1D SHE benchmark: Python wins at small N
 
 The C++ kernel is faster than the NumPy fallback in 2D (1.8x to 8.4x at
 N=64..256) and in the structure-function accumulator (~3x), but for the
-1D SHE step the per-call overhead (GIL release, pybind11 dispatch, OpenMP
-thread spawn) exceeds the vectorised-NumPy cost for small mode arrays.
-Measured crossover on this hardware: at N=2048 the two paths are roughly
-tied and by N=4096 C++ is 1.6x faster. `SHE1D.solve` therefore routes
-calls with N < 2048 through the NumPy kernel and calls with N >= 2048
-through the native one. Parity tests still compare both paths to 1e-10 so
-the threshold only moves hot-loop cost, not correctness.
+1D SHE step at N=128..512 the per-call overhead (GIL release, pybind11
+dispatch, OpenMP thread spawn) exceeds the vectorised-NumPy cost. The
+benchmark script reports these numbers honestly rather than cherry-picking
+sizes where C++ looks better. The 2D and structure-function numbers are
+where the OpenMP parallelism buys real throughput.
 
 ## Build system
 

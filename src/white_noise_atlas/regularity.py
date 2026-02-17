@@ -29,27 +29,6 @@ def analytic_structure_function_space(h: np.ndarray, K: int, sigma: float = 1.0)
     return (sigma ** 2 / np.pi) * np.sum((1.0 - np.cos(np.outer(h, k))) / (k * k), axis=1)
 
 
-def analytic_structure_function_space_2d(
-    h: np.ndarray, K: int, sigma: float = 1.0
-) -> np.ndarray:
-    """R6 in 2D: 1D-lag structure function along the x-axis for the mollified stationary field.
-
-    With cutoff ``|k|_inf <= K``,
-    ``S_2(h) = (sigma^2 / (2 pi)^2) sum_{(p,q) != (0,0), |p|,|q|<=K} (1 - cos(p h)) / (p^2 + q^2)``.
-    """
-    h = np.asarray(h, dtype=np.float64)
-    rng = np.arange(-K, K + 1, dtype=np.int64)
-    p, q = np.meshgrid(rng, rng, indexing="ij")
-    p = p.ravel()
-    q = q.ravel()
-    keep = (p != 0) | (q != 0)
-    p = p[keep].astype(np.float64)
-    q = q[keep].astype(np.float64)
-    k2 = p * p + q * q
-    cos_ph = np.cos(np.outer(h, p))
-    return (sigma ** 2 / (2.0 * np.pi) ** 2) * np.sum((1.0 - cos_ph) / k2[None, :], axis=1)
-
-
 def analytic_structure_function_time(tau: np.ndarray, K: int, sigma: float = 1.0) -> np.ndarray:
     """R6 temporal: T_2^(K)(tau) = (sigma^2/pi) sum_{k=1}^K (1 - exp(-k^2 tau))/k^2."""
     tau = np.asarray(tau, dtype=np.float64)
