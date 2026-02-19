@@ -17,7 +17,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from . import _native  # type: ignore
+from . import _native, _native_fallback  # type: ignore
 from ._numerics import (
     hermitian_sample_1d,
     hermitian_sample_2d,
@@ -25,6 +25,11 @@ from ._numerics import (
     k2_2d,
     mode_grid_2d,
 )
+
+# Per-call overhead in the 1D native kernel dominates until the mode array is
+# large enough. Benchmarked crossover on an M-series Mac: NumPy faster below
+# N=2048, C++ faster at or above. Parity tests ensure both paths agree to 1e-10.
+_SHE1D_NATIVE_THRESHOLD = 2048
 
 # -- 1D SHE ------------------------------------------------------------------
 
@@ -104,6 +109,12 @@ class SHE1D:
         trajectory = np.empty((n_snaps, self.N), dtype=np.float64)
         times = np.empty(n_snaps, dtype=np.float64)
 
+        step_fn = (
+            _native.she_step_1d
+            if self.N >= _SHE1D_NATIVE_THRESHOLD
+            else _native_fallback.she_step_1d
+        )
+
         snap = 0
         trajectory_hat[snap] = u_hat
         trajectory[snap] = _hat_to_real_1d(u_hat).real
@@ -112,7 +123,7 @@ class SHE1D:
 
         for step in range(1, n_steps + 1):
             eta = hermitian_sample_1d(self.N, rng)
-            _native.she_step_1d(u_hat, self._k2, dt, sigma, eta)
+            step_fn(u_hat, self._k2, dt, sigma, eta)
             if step % store_every == 0 or step == n_steps:
                 trajectory_hat[snap] = u_hat
                 trajectory[snap] = _hat_to_real_1d(u_hat).real
@@ -185,6 +196,17 @@ class SHE2D:
             raise ValueError(f"u0_hat shape mismatch: {u0_hat.shape} vs ({self.N}, {self.N})")
 
         mask = build_cutoff_mask(self.N, mollifier_K)
+        # Noise is band-limited to the cutoff; if u0_hat carries mass above it,
+        # those modes would decay deterministically while never being forced,
+        # breaking the downstream stationarity assumption.
+        outside = np.abs(u0_hat) > 0
+        outside &= mask == 0
+        if np.any(outside):
+            raise ValueError(
+                f"u0_hat has nonzero modes outside |k|_inf <= {mollifier_K}; "
+                "the noise mollifier only forces modes inside the cutoff, so "
+                "initial mass above it is inconsistent with the scheme."
+            )
         n_steps = int(np.round(T / dt))
         n_snaps = n_steps // store_every + 1
 
